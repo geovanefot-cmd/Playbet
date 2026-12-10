@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PLAYBET — Apostas &amp; Cash Out</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #0c0f14;
+      --card: #151a22;
+      --card-2: #1c2330;
+      --text: #f3f5f8;
+      --muted: #9aa4b2;
+      --accent: #16c784;
+      --accent-dark: #0ea66d;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --border: #273041;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 90px;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(12, 15, 20, 0.92);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .brand {
+      font-weight: 800;
+      font-size: 1.15rem;
+      letter-spacing: 0.5px;
+      color: var(--accent);
+    }
+    .user-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.88rem;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+    .pill {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      padding: 6px 10px;
+      border-radius: 999px;
+      font-weight: 600;
+    }
+    .pill.balance {
+      color: var(--accent);
+      border-color: rgba(22, 199, 132, 0.35);
+    }
+    button {
+      cursor: pointer;
+      border: none;
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-weight: 700;
+      font-size: 0.88rem;
+      background: var(--card-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    button.primary {
+      background: var(--accent);
+      color: #06130d;
+      border-color: var(--accent);
+    }
+    button.primary:hover { background: var(--accent-dark); }
+    button.warn {
+      background: rgba(245, 158, 11, 0.16);
+      color: #fbbf24;
+      border-color: rgba(245, 158, 11, 0.4);
+    }
+    button.danger {
+      background: rgba(239, 68, 68, 0.16);
+      color: #f87171;
+      border-color: rgba(239, 68, 68, 0.4);
+    }
+    main {
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 16px;
+      display: grid;
+      gap: 16px;
+    }
+    .auth-box, .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+    }
+    h2, h3 { margin: 0 0 12px; font-size: 1.05rem; }
+    .muted { color: var(--muted); font-size: 0.86rem; }
+    .row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+    input {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--text);
+      font-size: 0.95rem;
+    }
+    .match {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    .match-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .match-title { font-weight: 700; font-size: 0.98rem; }
+    .market-title {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin: 8px 0 6px;
+    }
+    .opts {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+      gap: 8px;
+    }
+    .opt-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      padding: 9px 8px;
+      border-radius: 10px;
+      background: var(--card);
+      border: 1px solid var(--border);
+    }
+    .opt-btn.selected {
+      border-color: var(--accent);
+      background: rgba(22, 199, 132, 0.14);
+      color: #a7f3d0;
+    }
+    .opt-odd { font-weight: 800; color: var(--accent); }
+    .slip {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 30;
+      background: #121720;
+      border-top: 1px solid var(--border);
+      padding: 12px 16px;
+    }
+    .slip-inner {
+      max-width: 780px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .bet-item {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+    .bet-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+      font-weight: 700;
+    }
+    .status-badge {
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      background: var(--card);
+      border: 1px solid var(--border);
+    }
+    .toast {
+      position: fixed;
+      top: 68px;
+      right: 16px;
+      z-index: 50;
+      background: var(--card-2);
+      border: 1px solid var(--accent);
+      color: var(--text);
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 0.88rem;
+      max-width: 340px;
+      display: none;
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">PLAYBET</div>
+    <div class="user-bar">
+      <span id="userName" class="pill hidden"></span>
+      <span id="userBalance" class="pill balance hidden">€0.00</span>
+      <a id="adminLink" href="./admin.html" class="hidden" style="color:#93c5fd;font-size:0.85rem;text-decoration:none;font-weight:700;">Admin</a>
+      <button id="logoutBtn" class="hidden" onclick="signOutUser()">Sair</button>
+    </div>
+  </header>
+
+  <div id="toast" class="toast"></div>
+
+  <main>
+    <section id="authSection" class="auth-box">
+      <h2>Entrar ou criar conta</h2>
+      <p class="muted">A tua banca inicial sincroniza automaticamente na cloud.</p>
+      <div class="row">
+        <input id="authName" type="text" placeholder="Nome (ex: Geovane)" />
+      </div>
+      <div class="row">
+        <input id="authEmail" type="email" placeholder="E-mail" />
+      </div>
+      <div class="row">
+        <input id="authPassword" type="password" placeholder="Palavra-passe (mín. 6 caracteres)" />
+      </div>
+      <div class="row">
+        <button class="primary" onclick="signInUser()">Entrar</button>
+        <button onclick="signUpUser()">Criar conta</button>
+      </div>
+    </section>
+
+    <section id="appSection" class="hidden">
+      <div class="card">
+        <h3>Jogos disponíveis</h3>
+        <div id="matchesList"><p class="muted">A carregar jogos...</p></div>
+      </div>
+
+      <div class="card">
+        <h3>As minhas apostas</h3>
+        <div id="betsList"><p class="muted">A carregar apostas...</p></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="slipBar" class="slip hidden">
+    <div class="slip-inner">
+      <div>
+        <div id="slipSummary" style="font-weight:700;font-size:0.9rem;">0 seleções • Odd 1.00</div>
+        <div id="slipReturn" class="muted">Retorno potencial: €0.00</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <input id="stakeInput" type="number" step="0.5" min="1" value="10" style="width:90px;" oninput="updateSlipUI()" />
+        <button class="primary" onclick="submitBet()">Apostar</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const sb = supabase.createClient(
+      'https://pkqgxwhlziuwbjnblgz.supabase.co',
+      'sb_publishable_sSgPLT-LkyewQ_O6mXk13w_UGTQfjuA'
+    );
+
+    let currentUser = null;
+    let currentProfile = null;
+    let matches = [];
+    let selectedPicks = []; // { matchId, market, pick, odd }
+    let quotesMap = {};     // betId -> { current_odd, standard, offer }
+
+    function showToast(msg, isError = false) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.borderColor = isError ? 'var(--danger)' : 'var(--accent)';
+      el.style.display = 'block';
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => { el.style.display = 'none'; }, 3500);
+    }
+
+    async function signUpUser() {
+      const name = document.getElementById('authName').value.trim() || 'Jogador';
+      const email = document.getElementById('authEmail').value.trim();
+      const password = document.getElementById('authPassword').value;
+      if (!email || password.length < 6) {
+        return showToast('Preenche o e-mail e palavra-passe (mín. 6 caracteres).', true);
+      }
+      const { error } = await sb.auth.signUp({
+        email,
+        password,
+        options: { data: { name } }
+      });
+      if (error) return showToast(error.message, true);
+      showToast('Conta criada! A iniciar sessão...');
+      await refreshSession();
+    }
+
+    async function signInUser() {
+      const email = document.getElementById('authEmail').value.trim();
+      const password = document.getElementById('authPassword').value;
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) return showToast(error.message, true);
+      showToast('Sessão iniciada.');
+      await refreshSession();
+    }
+
+    async function signOutUser() {
+      await sb.auth.signOut();
+      currentUser = null;
+      currentProfile = null;
+      selectedPicks = [];
+      document.getElementById('authSection').classList.remove('hidden');
+      document.getElementById('appSection').classList.add('hidden');
+      document.getElementById('slipBar').classList.add('hidden');
+      document.getElementById('userName').classList.add('hidden');
+      document.getElementById('userBalance').classList.add('hidden');
+      document.getElementById('adminLink').classList.add('hidden');
+      document.getElementById('logoutBtn').classList.add('hidden');
+    }
+
+    async function refreshSession() {
+      const { data: { session } } = await sb.auth.getSession();
+      currentUser = session?.user || null;
+      if (!currentUser) {
+        await signOutUser();
+        return;
+      }
+
+      document.getElementById('authSection').classList.add('hidden');
+      document.getElementById('appSection').classList.remove('hidden');
+      document.getElementById('slipBar').classList.remove('hidden');
+      document.getElementById('userBalance').classList.remove('hidden');
+      document.getElementById('logoutBtn').classList.remove('hidden');
+
+      await Promise.all([loadProfile(), loadMatches(), loadBetsAndQuotes()]);
+    }
+
+    async function loadProfile() {
+      const { data, error } = await sb
+        .from('profiles')
+        .select('id, name, email, balance, is_admin')
+        .eq('id', currentUser.id)
+        .single();
+
+      if (error) return showToast('Erro ao carregar perfil: ' + error.message, true);
+      currentProfile = data;
+
+      const nameBadge = document.getElementById('userName');
+      nameBadge.textContent = data.name || data.email || 'Conta';
+      nameBadge.classList.remove('hidden');
+
+      document.getElementById('userBalance').textContent = `€${Number(data.balance || 0).toFixed(2)}`;
+
+      const adminLink = document.getElementById('adminLink');
+      if (data.is_admin) adminLink.classList.remove('hidden');
+      else adminLink.classList.add('hidden');
+    }
+
+    async function loadMatches() {
+      const { data, error } = await sb
+        .from('odds_cache')
+        .select('*')
+        .order('commence_time', { ascending: true });
+
+      const container = document.getElementById('matchesList');
+      if (error) {
+        container.innerHTML = `<p class="muted">Erro ao carregar jogos: ${error.message}</p>`;
+        return;
+      }
+      matches = data || [];
+      if (!matches.length) {
+        container.innerHTML = `<p class="muted">Ainda não há jogos em odds_cache.</p>`;
+        return;
+      }
+
+      container.innerHTML = matches.map((m) => {
+        const markets = Array.isArray(m.markets) ? m.markets : [];
+        const marketsHtml = markets.map((mkt) => {
+          const title = mkt.title || mkt.key || 'Mercado';
+          const opts = Array.isArray(mkt.options) ? mkt.options : [];
+          const optsHtml = opts.map((opt) => {
+            const label = opt.label || opt.name || 'Seleção';
+            const odd = Number(opt.odd || opt.price || 1);
+            const active = selectedPicks.some(
+              (p) => p.matchId === m.id && p.market === title && p.pick === label
+            );
+            return `
+              <button type="button" class="opt-btn ${active ? 'selected' : ''}"
+                onclick="togglePick('${m.id}', '${escapeJs(title)}', '${escapeJs(label)}', ${odd})">
+                <span>${escapeHtml(label)}</span>
+                <span class="opt-odd">${odd.toFixed(2)}</span>
+              </button>
+            `;
+          }).join('');
+          return `<div class="market-title">${escapeHtml(title)}</div><div class="opts">${optsHtml}</div>`;
+        }).join('');
+
+        return `
+          <div class="match">
+            <div class="match-head">
+              <div class="match-title">${escapeHtml(m.home || 'Casa')} vs ${escapeHtml(m.away || 'Fora')}</div>
+              <span class="status-badge">${escapeHtml(m.league || m.sport || 'Jogo')}</span>
+            </div>
+            ${marketsHtml}
+          </div>
+        `;
+      }).join('');
+
+      updateSlipUI();
+    }
+
+    function togglePick(matchId, market, pick, odd) {
+      const idx = selectedPicks.findIndex(
+        (p) => p.matchId === matchId && p.market === market && p.pick === pick
+      );
+      if (idx >= 0) {
+        selectedPicks.splice(idx, 1);
+      } else {
+        // Apenas uma seleção por jogo
+        selectedPicks = selectedPicks.filter((p) => p.matchId !== matchId);
+        selectedPicks.push({ matchId, market, pick, odd: Number(odd) });
+      }
+      loadMatches();
+    }
+
+    function updateSlipUI() {
+      const stake = Math.max(0, Number(document.getElementById('stakeInput').value || 0));
+      const totalOdd = selectedPicks.reduce((acc, item) => acc * Number(item.odd || 1), 1);
+      const potReturn = selectedPicks.length ? stake * totalOdd : 0;
+
+      document.getElementById('slipSummary').textContent =
+        `${selectedPicks.length} ${selectedPicks.length === 1 ? 'seleção' : 'seleções'} • Odd ${totalOdd.toFixed(2)}`;
+      document.getElementById('slipReturn').textContent =
+        `Retorno potencial: €${potReturn.toFixed(2)}`;
+    }
+
+    async function submitBet() {
+      const stake = Number(document.getElementById('stakeInput').value || 0);
+      if (!selectedPicks.length) return showToast('Escolhe pelo menos uma seleção.', true);
+      if (stake <= 0) return showToast('Insere um valor de aposta válido.', true);
+
+      const payload = selectedPicks.map((p) => ({
+        matchId: p.matchId,
+        market: p.market,
+        pick: p.pick
+      }));
+
+      const { error } = await sb.rpc('place_bet', {
+        p_stake: stake,
+        p_selections: payload
+      });
+
+      if (error) return showToast(error.message, true);
+      selectedPicks = [];
+      showToast('Aposta registada com sucesso!');
+      await Promise.all([loadProfile(), loadMatches(), loadBetsAndQuotes()]);
+    }
+
+    async function loadBetsAndQuotes() {
+      const [{ data: bets, error: betsErr }, { data: quotes }] = await Promise.all([
+        sb.from('bets').select('*').eq('user_id', currentUser.id).order('created_at', { ascending: false }),
+        sb.rpc('my_quotes')
+      ]);
+
+      const container = document.getElementById('betsList');
+      if (betsErr) {
+        container.innerHTML = `<p class="muted">Erro ao carregar apostas: ${betsErr.message}</p>`;
+        return;
+      }
+
+      quotesMap = {};
+      (quotes || []).forEach((q) => { quotesMap[q.id] = q; });
+
+      if (!bets || !bets.length) {
+        container.innerHTML = `<p class="muted">Ainda não tens apostas registadas.</p>`;
+        return;
+      }
+
+      container.innerHTML = bets.map((b) => {
+        const sels = Array.isArray(b.selections) ? b.selections : [];
+        const selsText = sels.map((s) => `${s.matchName || ''} — ${s.pick || ''} (@${Number(s.odd || 1).toFixed(2)})`).join(' • ');
+        const q = quotesMap[b.id];
+
+        let actionsHtml = '';
+        if (b.status === 'Aberta' && q) {
+          const stdVal = Number(q.standard || 0).toFixed(2);
+          const offerVal = q.offer !== null && q.offer !== undefined ? Number(q.offer).toFixed(2) : null;
+          actionsHtml += `<button class="warn" onclick="doCashOut('${b.id}', false)">Cash Out €${stdVal}</button>`;
+          if (offerVal !== null) {
+            actionsHtml += `<button class="primary" onclick="doCashOut('${b.id}', true)">Oferta Casa €${offerVal}</button>`;
+            actionsHtml += `<button class="danger" onclick="doDeclineOffer('${b.id}')">Recusar oferta</button>`;
+          }
+        }
+
+        return `
+          <div class="bet-item">
+            <div class="bet-top">
+              <span>Aposta €${Number(b.stake).toFixed(2)} • Odd ${Number(b.total_odd).toFixed(2)} • Retorno €${Number(b.potential_return).toFixed(2)}</span>
+              <span class="status-badge">${escapeHtml(b.status)}</span>
+            </div>
+            <div class="muted" style="margin-bottom:8px;">${escapeHtml(selsText)}</div>
+            ${b.cash_out_amount ? `<div class="muted" style="margin-bottom:8px;">Cash Out pago: €${Number(b.cash_out_amount).toFixed(2)}</div>` : ''}
+            <div class="row" style="margin-bottom:0;">${actionsHtml}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function doCashOut(betId, isHouse) {
+      const { error } = await sb.rpc('cash_out', { p_bet: betId, p_house: isHouse });
+      if (error) return showToast(error.message, true);
+      showToast('Cash Out concluído!');
+      await Promise.all([loadProfile(), loadBetsAndQuotes()]);
+    }
+
+    async function doDeclineOffer(betId) {
+      const { error } = await sb.rpc('decline_offer', { p_bet: betId });
+      if (error) return showToast(error.message, true);
+      showToast('Oferta recusada.');
+      await loadBetsAndQuotes();
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;');
+    }
+
+    function escapeJs(str) {
+      return String(str ?? '').replaceAll('\\', '\\\\').replaceAll("'", "\\'");
+    }
+
+    sb.auth.onAuthStateChange((_event, session) => {
+      currentUser = session?.user || null;
+      refreshSession();
+    });
+
+    refreshSession();
+  </script>
+</body>
+</html>
