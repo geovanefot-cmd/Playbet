@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PLAYBET — Painel Admin</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #0c0f14;
+      --card: #151a22;
+      --card-2: #1c2330;
+      --text: #f3f5f8;
+      --muted: #9aa4b2;
+      --accent: #16c784;
+      --danger: #ef4444;
+      --border: #273041;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+    }
+    .wrap { max-width: 860px; margin: 0 auto; display: grid; gap: 16px; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 12px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+    }
+    h2, h3 { margin: 0 0 12px; font-size: 1.05rem; }
+    .muted { color: var(--muted); font-size: 0.86rem; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    input {
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--text);
+      font-size: 0.9rem;
+    }
+    button {
+      cursor: pointer;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-weight: 700;
+      font-size: 0.85rem;
+      background: var(--card-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    button.primary {
+      background: var(--accent);
+      color: #06130d;
+      border-color: var(--accent);
+    }
+    button.danger {
+      background: rgba(239, 68, 68, 0.16);
+      color: #f87171;
+      border-color: rgba(239, 68, 68, 0.4);
+    }
+    .item {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .toast {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      z-index: 50;
+      background: var(--card-2);
+      border: 1px solid var(--accent);
+      padding: 10px 14px;
+      border-radius: 10px;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="toast" class="toast"></div>
+  <div class="wrap">
+    <header>
+      <div><strong>PLAYBET ADMIN</strong> <span class="muted">— Gestão de bancas e apostas</span></div>
+      <a href="./index.html" style="color:#93c5fd;text-decoration:none;font-weight:700;">Voltar ao site</a>
+    </header>
+
+    <div id="gateBox" class="card">
+      <p class="muted">A verificar permissões de administrador...</p>
+    </div>
+
+    <div id="adminPanel" style="display:none;gap:16px;" class="wrap">
+      <section class="card">
+        <h3>Jogadores e saldos</h3>
+        <div id="usersList"></div>
+      </section>
+
+      <section class="card">
+        <h3>Apostas abertas</h3>
+        <div id="openBetsList"></div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    const sb = supabase.createClient(
+      'https://pkqgxwhlziuwbjnblgz.supabase.co',
+      'sb_publishable_sSgPLT-LkyewQ_O6mXk13w_UGTQfjuA'
+    );
+
+    function showToast(msg, isError = false) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.borderColor = isError ? 'var(--danger)' : 'var(--accent)';
+      el.style.display = 'block';
+      clearTimeout(window.__t);
+      window.__t = setTimeout(() => { el.style.display = 'none'; }, 3500);
+    }
+
+    async function initAdmin() {
+      const { data: { session } } = await sb.auth.getSession();
+      const gate = document.getElementById('gateBox');
+      if (!session?.user) {
+        gate.innerHTML = `<p class="muted">Precisas de iniciar sessão no <a href="./index.html" style="color:#93c5fd;">index.html</a> primeiro.</p>`;
+        return;
+      }
+
+      const { data: me, error } = await sb
+        .from('profiles')
+        .select('is_admin, email')
+        .eq('id', session.user.id)
+        .single();
+
+      if (error || !me?.is_admin) {
+        gate.innerHTML = `<p class="muted">Acesso negado. A tua conta não tem <code>is_admin = true</code> na tabela <code>profiles</code>.</p>`;
+        return;
+      }
+
+      gate.style.display = 'none';
+      document.getElementById('adminPanel').style.display = 'grid';
+      await Promise.all([loadUsers(), loadOpenBets()]);
+    }
+
+    async function loadUsers() {
+      const { data, error } = await sb
+        .from('profiles')
+        .select('id, name, email, balance, is_admin')
+        .order('created_at', { ascending: true });
+
+      const el = document.getElementById('usersList');
+      if (error) {
+        el.innerHTML = `<p class="muted">Erro: ${error.message}</p>`;
+        return;
+      }
+
+      el.innerHTML = (data || []).map((u) => `
+        <div class="item">
+          <div>
+            <div><strong>${escapeHtml(u.name || 'Sem nome')}</strong> ${u.is_admin ? '<span class="muted">(Admin)</span>' : ''}</div>
+            <div class="muted">${escapeHtml(u.email || '')} • Saldo atual: <strong>€${Number(u.balance || 0).toFixed(2)}</strong></div>
+          </div>
+          <div class="row">
+            <input id="delta_${u.id}" type="number" step="5" value="20" style="width:90px;" />
+            <button class="primary" onclick="adjustBalance('${u.id}', 1)">+ Ajustar</button>
+            <button class="danger" onclick="adjustBalance('${u.id}', -1)">- Ajustar</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function adjustBalance(userId, sign) {
+      const rawVal = Number(document.getElementById(`delta_${userId}`).value || 0);
+      const delta = sign * Math.abs(rawVal);
+      if (!delta) return showToast('Insere um valor diferente de zero.', true);
+
+      const { error } = await sb.rpc('admin_adjust', {
+        p_user: userId,
+        p_delta: delta
+      });
+
+      if (error) return showToast(error.message, true);
+      showToast('Saldo atualizado!');
+      await loadUsers();
+    }
+
+    async function loadOpenBets() {
+      const { data, error } = await sb
+        .from('bets')
+        .select('*')
+        .eq('status', 'Aberta')
+        .order('created_at', { ascending: false });
+
+      const el = document.getElementById('openBetsList');
+      if (error) {
+        el.innerHTML = `<p class="muted">Erro: ${error.message}</p>`;
+        return;
+      }
+
+      if (!data || !data.length) {
+        el.innerHTML = `<p class="muted">Não há apostas abertas no momento.</p>`;
+        return;
+      }
+
+      el.innerHTML = data.map((b) => {
+        const sels = Array.isArray(b.selections) ? b.selections : [];
+        const resumo = sels.map((s) => `${s.matchName || ''} (${s.pick || ''} @${Number(s.odd || 1).toFixed(2)})`).join(' • ');
+        return `
+          <div class="item">
+            <div>
+              <div><strong>Stake €${Number(b.stake).toFixed(2)}</strong> • Odd ${Number(b.total_odd).toFixed(2)} • Retorno €${Number(b.potential_return).toFixed(2)}</div>
+              <div class="muted">${escapeHtml(resumo)}</div>
+            </div>
+            <div class="row">
+              <button class="primary" onclick="settleBet('${b.id}', 'Ganha')">Marcar Ganha</button>
+              <button class="danger" onclick="settleBet('${b.id}', 'Perdida')">Marcar Perdida</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function settleBet(betId, status) {
+      const { error } = await sb.rpc('admin_settle', {
+        p_bet: betId,
+        p_status: status
+      });
+
+      if (error) return showToast(error.message, true);
+      showToast(`Aposta marcada como ${status}!`);
+      await Promise.all([loadOpenBets(), loadUsers()]);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;');
+    }
+
+    initAdmin();
+  </script>
+</body>
+</html>
